@@ -15,23 +15,21 @@
   }
 
   #sun {
-    padding-top: 100px;
+    padding-top: 30px;
   }
 
-  
-  .prediction  {
-    border-collapse:collapse;
-    border-spacing:0;
-    margin:0px auto;
+  #forecast {
+    padding-top: 30px;
   }
-  .prediction td {
-    border-color:transparent;
-    border-style:hidden;
-    overflow:hidden;
-    padding:100px 25px;
-    word-break:normal;
+
+  #forecast_icons {
+    overflow: hidden;
+    font-size: 56px;
   }
-  .prediction .tg-0lax{
-    text-align:center;
-    vertical-align:top
+
+  #forecast_icons i {
+    display: block;
+    float: left;
+    width: 12.5%;
+    text-align: center;
   }
