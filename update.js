@@ -1,56 +1,64 @@
+var API_BASE = "https://api.openweathermap.org/data/2.5/";
+var API_PARAMS = "?zip=50737,DE&appid=02ee4bca37e17064be5008c73ff486ce&lang=de&units=metric";
+
+function pad(n) {
+    return n < 10 ? "0" + n : "" + n;
+}
+
+// Format a unix timestamp (seconds) as H:MM in the location's timezone (offset in seconds).
+function format_time(timestamp, timezone) {
+    var d = new Date((timestamp + timezone) * 1000);
+    return d.getUTCHours() + ":" + pad(d.getUTCMinutes());
+}
+
 function update() {
     $.ajax({
         type: "GET",
-        url: "https://api.openweathermap.org/data/2.5/weather?zip=50737,DE&appid=02ee4bca37e17064be5008c73ff486ce&lang=de"
+        cache: false,
+        url: API_BASE + "weather" + API_PARAMS
     }).done(function (data) {
-        var temp = (data.main.temp - 273.15).toFixed(1) + "°C";
-        $("#current_temperature").text(temp);
-        $("#current_icon").attr("class", "wi wi-owm-" + data.weather[0].id);
-    
-        var wind_direction = get_wind_direction(data.wind.deg);
-        var wind_speed = (data.wind.speed*3.6).toFixed(1);
-        $("#current_wind").text(wind_speed + "km/h (" + wind_direction + ")");
+        $("#current_temperature").text(data.main.temp.toFixed(1) + "°C");
 
-        var sunrise = new Date(data.sys.sunrise * 1000 + data.timezone * 1000);
-        var sunrise_h = sunrise.getHours();
-        var sunrise_min = sunrise.getMinutes() < 10 ? "0" + sunrise.getMinutes() : sunrise.getMinutes();
-        var sunset = new Date(data.sys.sunset * 1000 + data.timezone * 1000);
-        var sunset_h = sunset.getHours();
-        var sunset_min = sunset.getMinutes() < 10 ? "0" + sunset.getMinutes() : sunset.getMinutes();
-        $("#sunrise").text(sunrise_h + ":" + sunrise_min);
-        $("#sunset").text(sunset_h + ":" + sunset_min);
+        var is_night = data.dt < data.sys.sunrise || data.dt > data.sys.sunset;
+        $("#current_icon").attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + data.weather[0].id);
 
-        var daylight = sunset - sunrise;
-        var daylight_h = Math.floor(daylight / 1000 / 60 / 60);
-        var daylight_min = Math.floor(daylight / 1000 / 60 % 60);
-        $("#daylight").text(daylight_h + "h " + daylight_min + "min");
+        var wind_text = (data.wind.speed * 3.6).toFixed(1) + "km/h";
+        if (typeof data.wind.deg === "number") {
+            wind_text += " (" + get_wind_direction(data.wind.deg) + ")";
+        }
+        $("#current_wind").text(wind_text);
+
+        $("#sunrise").text(format_time(data.sys.sunrise, data.timezone));
+        $("#sunset").text(format_time(data.sys.sunset, data.timezone));
+
+        var daylight_min_total = Math.floor((data.sys.sunset - data.sys.sunrise) / 60);
+        $("#daylight").text(Math.floor(daylight_min_total / 60) + "h " + (daylight_min_total % 60) + "min");
+    }).fail(function () {
+        $("#current_temperature").text("Keine Daten");
     });
-    
+
     $.ajax({
         type: "GET",
-        url: "https://api.openweathermap.org/data/2.5/forecast?zip=50737,DE&appid=02ee4bca37e17064be5008c73ff486ce&lang=de"
+        cache: false,
+        url: API_BASE + "forecast" + API_PARAMS
     }).done(function (data) {
-        var prediction_temp = (data.list[0].main.temp - 273.15).toFixed(0) + "°C";
-        $("#prediction_1").text(prediction_temp);
-        $("#prediction_icon_1").attr("class", "wi wi-owm-" + data.list[0].weather[0].id);
-        $("#prediction_rain_1").text((data.list[0].pop * 100).toFixed(0) + "%");
-    
-        prediction_temp = (data.list[1].main.temp - 273.15).toFixed(0) + "°C";
-        $("#prediction_2").text(prediction_temp);
-        $("#prediction_icon_2").attr("class", "wi wi-owm-" + data.list[1].weather[0].id);
-        $("#prediction_rain_2").text((data.list[1].pop * 100).toFixed(0) + "%");
-    
-        prediction_temp = (data.list[2].main.temp - 273.15).toFixed(0) + "°C";
-        $("#prediction_3").text(prediction_temp);
-        $("#prediction_icon_3").attr("class", "wi wi-owm-" + data.list[2].weather[0].id);
-        $("#prediction_rain_3").text((data.list[2].pop * 100).toFixed(0) + "%");
+        for (var i = 0; i < 3; i++) {
+            var entry = data.list[i];
+            var n = i + 1;
+            var is_night = entry.sys && entry.sys.pod === "n";
+            $("#prediction_time_" + n).text(format_time(entry.dt, data.city.timezone) + " Uhr");
+            $("#prediction_" + n).text(entry.main.temp.toFixed(0) + "°C");
+            $("#prediction_icon_" + n).attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + entry.weather[0].id);
+            $("#prediction_rain_" + n).text((entry.pop * 100).toFixed(0) + "%");
+        }
+    }).fail(function () {
+        $("#prediction_1, #prediction_2, #prediction_3").text("Keine Daten");
     });
 
-    var d = new Date();
-    if(d.getHours() > 6) {
-        setTimeout(update, 1000*60*10);
+    var h = new Date().getHours();
+    if (h >= 6 && h < 23) {
+        setTimeout(update, 1000 * 60 * 10);
     } else {
-        setTimeout(update, 1000*60*60);
+        setTimeout(update, 1000 * 60 * 60);
     }
-    
 }
