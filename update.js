@@ -20,6 +20,24 @@ var CHART_RAIN_H = 105;      // bar height for 100% rain probability
 var CHART_TEMP_TOP = 40;     // y of the highest temperature
 var CHART_TEMP_BOTTOM = 190; // y of the lowest temperature
 
+var CANVAS_FUNCS = ["fillRect", "beginPath", "moveTo", "lineTo", "stroke", "arc", "fill", "fillText"];
+
+// Names of canvas functions this browser lacks (for the on-screen error message).
+function missing_canvas_funcs() {
+    var canvas = document.getElementById("forecast_chart");
+    if (typeof canvas.getContext !== "function") {
+        return ["getContext"];
+    }
+    var ctx = canvas.getContext("2d");
+    var missing = [];
+    for (var i = 0; i < CANVAS_FUNCS.length; i++) {
+        if (typeof ctx[CANVAS_FUNCS[i]] !== "function") {
+            missing.push(CANVAS_FUNCS[i]);
+        }
+    }
+    return missing;
+}
+
 function draw_forecast_icons(steps) {
     var icons = $("#forecast_icons");
     icons.empty();
@@ -36,6 +54,28 @@ function draw_forecast_chart(steps, timezone) {
     var ctx = canvas.getContext("2d");
     var slot = CHART_W / steps.length;
     var i, x, y;
+
+    // Text: canvas fillText if available, otherwise HTML labels positioned over the canvas.
+    var labels = $("#forecast_labels");
+    labels.empty();
+    var use_fill_text = typeof ctx.fillText === "function";
+    var scale = canvas.offsetWidth / CHART_W || 1;
+    function label(text, lx, ly, size, color) {
+        if (use_fill_text) {
+            ctx.fillStyle = color;
+            ctx.font = size + "px sans-serif";
+            ctx.fillText(text, lx, ly);
+        } else {
+            labels.append($("<div></div>").text(text).css({
+                left: Math.round((lx - slot / 2) * scale) + "px",
+                top: Math.round((ly - size) * scale) + "px",
+                width: Math.round(slot * scale) + "px",
+                "font-size": Math.round(size * scale) + "px",
+                "line-height": Math.round(size * 1.2 * scale) + "px",
+                color: color
+            }));
+        }
+    }
 
     var tmin = Infinity, tmax = -Infinity;
     for (i = 0; i < steps.length; i++) {
@@ -91,15 +131,9 @@ function draw_forecast_chart(steps, timezone) {
         ctx.arc(x, y, 6, 0, Math.PI * 2, false);
         ctx.fill();
 
-        ctx.font = "28px sans-serif";
-        ctx.fillText(steps[i].main.temp.toFixed(0) + "°", x, y - 14);
-
-        ctx.font = "30px sans-serif";
-        ctx.fillText(new Date((steps[i].dt + timezone) * 1000).getUTCHours() + "", x, CHART_BASE_Y + 38);
-
-        ctx.fillStyle = "#555555";
-        ctx.font = "24px sans-serif";
-        ctx.fillText((rain(i) * 100).toFixed(0) + "%", x, CHART_BASE_Y + 76);
+        label(steps[i].main.temp.toFixed(0) + "°", x, y - 14, 28, "#000000");
+        label(new Date((steps[i].dt + timezone) * 1000).getUTCHours() + "", x, CHART_BASE_Y + 38, 30, "#000000");
+        label((rain(i) * 100).toFixed(0) + "%", x, CHART_BASE_Y + 76, 24, "#555555");
     }
 }
 
@@ -144,8 +178,20 @@ function update() {
         try {
             draw_forecast(data);
         } catch (e) {
-            // No console on the Kindle: show the error on the page.
-            $("#forecast_status").text("Fehler: " + e.message);
+            // No console on the Kindle: show the error, line and missing canvas functions on the page.
+            var msg = "Fehler: " + e.message;
+            if (e.line) {
+                msg += " (Zeile " + e.line + ")";
+            }
+            try {
+                var missing = missing_canvas_funcs();
+                if (missing.length) {
+                    msg += " fehlt: " + missing.join(", ");
+                }
+            } catch (e2) {
+                msg += " (Canvas-Test fehlgeschlagen)";
+            }
+            $("#forecast_status").text(msg);
         }
     }).fail(function () {
         $("#forecast_status").text("Keine Daten");

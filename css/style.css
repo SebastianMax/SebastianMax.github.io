@@ -27,6 +27,16 @@
     font-size: 56px;
   }
 
+  #forecast_chart_wrap {
+    position: relative;
+  }
+
+  #forecast_labels div {
+    position: absolute;
+    text-align: center;
+    font-family: sans-serif;
+  }
+
   #forecast_chart {
     display: block;
     width: 100%;
