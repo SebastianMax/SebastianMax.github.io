@@ -38,16 +38,28 @@ function missing_canvas_funcs() {
     return missing;
 }
 
+// Plain DOM helpers (jQuery's DOM insertion fails on the old Kindle browser).
+function clear_children(el) {
+    while (el.firstChild) {
+        el.removeChild(el.firstChild);
+    }
+}
+
+var draw_stage = "";  // last drawing step, shown in the on-screen error message
+
 function draw_forecast_icons(steps) {
-    var icons = $("#forecast_icons");
-    icons.empty();
+    var icons = document.getElementById("forecast_icons");
+    clear_children(icons);
     for (var i = 0; i < steps.length; i++) {
         var is_night = steps[i].sys && steps[i].sys.pod === "n";
-        icons.append($("<i></i>").attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + steps[i].weather[0].id));
+        var icon = document.createElement("i");
+        icon.className = "wi wi-owm-" + (is_night ? "night-" : "day-") + steps[i].weather[0].id;
+        icons.appendChild(icon);
     }
 }
 
 function draw_forecast_chart(steps, timezone) {
+    draw_stage = "canvas";
     var canvas = document.getElementById("forecast_chart");
     canvas.width = CHART_W;   // setting the size also clears the canvas
     canvas.height = CHART_H;
@@ -56,8 +68,8 @@ function draw_forecast_chart(steps, timezone) {
     var i, x, y;
 
     // Text: canvas fillText if available, otherwise HTML labels positioned over the canvas.
-    var labels = $("#forecast_labels");
-    labels.empty();
+    var labels = document.getElementById("forecast_labels");
+    clear_children(labels);
     var use_fill_text = typeof ctx.fillText === "function";
     var scale = canvas.offsetWidth / CHART_W || 1;
     function label(text, lx, ly, size, color) {
@@ -66,14 +78,15 @@ function draw_forecast_chart(steps, timezone) {
             ctx.font = size + "px sans-serif";
             ctx.fillText(text, lx, ly);
         } else {
-            labels.append($("<div></div>").text(text).css({
-                left: Math.round((lx - slot / 2) * scale) + "px",
-                top: Math.round((ly - size) * scale) + "px",
-                width: Math.round(slot * scale) + "px",
-                "font-size": Math.round(size * scale) + "px",
-                "line-height": Math.round(size * 1.2 * scale) + "px",
-                color: color
-            }));
+            var div = document.createElement("div");
+            div.appendChild(document.createTextNode(text));
+            div.style.left = Math.round((lx - slot / 2) * scale) + "px";
+            div.style.top = Math.round((ly - size) * scale) + "px";
+            div.style.width = Math.round(slot * scale) + "px";
+            div.style.fontSize = Math.round(size * scale) + "px";
+            div.style.lineHeight = Math.round(size * 1.2 * scale) + "px";
+            div.style.color = color;
+            labels.appendChild(div);
         }
     }
 
@@ -139,6 +152,7 @@ function draw_forecast_chart(steps, timezone) {
 
 function draw_forecast(data) {
     var steps = data.list.slice(0, FORECAST_STEPS);
+    draw_stage = "icons";
     draw_forecast_icons(steps);
     draw_forecast_chart(steps, data.city.timezone);
 }
@@ -179,7 +193,7 @@ function update() {
             draw_forecast(data);
         } catch (e) {
             // No console on the Kindle: show the error, line and missing canvas functions on the page.
-            var msg = "Fehler: " + e.message;
+            var msg = "Fehler (" + draw_stage + "): " + e.message;
             if (e.line) {
                 msg += " (Zeile " + e.line + ")";
             }
