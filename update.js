@@ -181,6 +181,7 @@ function update() {
         url: API_BASE + "weather" + API_PARAMS
     }).done(function (data) {
         $("#current_temperature").text(data.main.temp.toFixed(1) + "°C");
+        $("#last_update").text("(" + format_time(data.dt, data.timezone) + ")");
 
         var is_night = data.dt < data.sys.sunrise || data.dt > data.sys.sunset;
         $("#current_icon").attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + data.weather[0].id);
