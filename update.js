@@ -11,94 +11,102 @@ function format_time(timestamp, timezone) {
     return d.getUTCHours() + ":" + pad(d.getUTCMinutes());
 }
 
-var SVG_NS = "http://www.w3.org/2000/svg";
 var FORECAST_STEPS = 8;      // 8 x 3h = 24h
+// Chart geometry in canvas pixels; the canvas is scaled to the page width by CSS.
 var CHART_W = 760;
+var CHART_H = 320;
 var CHART_BASE_Y = 230;      // x-axis / bottom of the rain bars
 var CHART_RAIN_H = 105;      // bar height for 100% rain probability
 var CHART_TEMP_TOP = 40;     // y of the highest temperature
 var CHART_TEMP_BOTTOM = 190; // y of the lowest temperature
 
-function svg_el(name, attrs, text) {
-    var el = document.createElementNS(SVG_NS, name);
-    for (var key in attrs) {
-        if (attrs.hasOwnProperty(key)) {
-            el.setAttribute(key, attrs[key]);
-        }
+function draw_forecast_icons(steps) {
+    var icons = $("#forecast_icons");
+    icons.empty();
+    for (var i = 0; i < steps.length; i++) {
+        var is_night = steps[i].sys && steps[i].sys.pod === "n";
+        icons.append($("<i></i>").attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + steps[i].weather[0].id));
     }
-    if (text !== undefined) {
-        el.appendChild(document.createTextNode(text));
-    }
-    return el;
 }
 
-function draw_forecast(data) {
-    var svg = document.getElementById("forecast_chart");
-    var icons = $("#forecast_icons");
-    while (svg.firstChild) {
-        svg.removeChild(svg.firstChild);
-    }
-    icons.empty();
-
-    var steps = data.list.slice(0, FORECAST_STEPS);
+function draw_forecast_chart(steps, timezone) {
+    var canvas = document.getElementById("forecast_chart");
+    canvas.width = CHART_W;   // setting the size also clears the canvas
+    canvas.height = CHART_H;
+    var ctx = canvas.getContext("2d");
     var slot = CHART_W / steps.length;
+    var i, x, y;
 
-    var tmin = Infinity, tmax = -Infinity, i;
+    var tmin = Infinity, tmax = -Infinity;
     for (i = 0; i < steps.length; i++) {
         tmin = Math.min(tmin, steps[i].main.temp);
         tmax = Math.max(tmax, steps[i].main.temp);
     }
     var trange = (tmax - tmin) || 1;
 
-    var points = [];
-    var markers = [];
+    function cx(i) {
+        return slot * i + slot / 2;
+    }
+    function ty(i) {
+        return CHART_TEMP_TOP + (tmax - steps[i].main.temp) / trange * (CHART_TEMP_BOTTOM - CHART_TEMP_TOP);
+    }
+    function rain(i) {
+        return Math.max(0, Math.min(1, steps[i].pop || 0));
+    }
+
+    // rain bars (first, so the temperature line stays on top)
+    ctx.fillStyle = "#bbbbbb";
     for (i = 0; i < steps.length; i++) {
-        var entry = steps[i];
-        var cx = slot * i + slot / 2;
-        var rain = Math.max(0, Math.min(1, entry.pop || 0));
-        var bar_h = rain * CHART_RAIN_H;
-        var ty = CHART_TEMP_TOP + (tmax - entry.main.temp) / trange * (CHART_TEMP_BOTTOM - CHART_TEMP_TOP);
-
-        // rain bar (drawn first so the temperature line stays on top)
+        var bar_h = rain(i) * CHART_RAIN_H;
         if (bar_h > 0) {
-            svg.appendChild(svg_el("rect", {
-                x: slot * i + 8, y: CHART_BASE_Y - bar_h,
-                width: slot - 16, height: bar_h, fill: "#bbbbbb"
-            }));
+            ctx.fillRect(slot * i + 8, CHART_BASE_Y - bar_h, slot - 16, bar_h);
         }
-
-        points.push(cx + "," + ty);
-        markers.push(svg_el("circle", { cx: cx, cy: ty, r: 6, fill: "#000000" }));
-        markers.push(svg_el("text", {
-            x: cx, y: ty - 14, "text-anchor": "middle",
-            "font-size": 28, "font-family": "sans-serif", fill: "#000000"
-        }, entry.main.temp.toFixed(0) + "°"));
-
-        // x-axis: hour, rain probability
-        svg.appendChild(svg_el("text", {
-            x: cx, y: CHART_BASE_Y + 38, "text-anchor": "middle",
-            "font-size": 30, "font-family": "sans-serif", fill: "#000000"
-        }, new Date((entry.dt + data.city.timezone) * 1000).getUTCHours() + ""));
-        svg.appendChild(svg_el("text", {
-            x: cx, y: CHART_BASE_Y + 76, "text-anchor": "middle",
-            "font-size": 24, "font-family": "sans-serif", fill: "#555555"
-        }, (rain * 100).toFixed(0) + "%"));
-
-        // icon above the chart
-        var is_night = entry.sys && entry.sys.pod === "n";
-        icons.append($("<i></i>").attr("class", "wi wi-owm-" + (is_night ? "night-" : "day-") + entry.weather[0].id));
     }
 
-    svg.appendChild(svg_el("line", {
-        x1: 0, y1: CHART_BASE_Y, x2: CHART_W, y2: CHART_BASE_Y,
-        stroke: "#000000", "stroke-width": 2
-    }));
-    svg.appendChild(svg_el("polyline", {
-        points: points.join(" "), fill: "none", stroke: "#000000", "stroke-width": 4
-    }));
-    for (i = 0; i < markers.length; i++) {
-        svg.appendChild(markers[i]);
+    // x-axis
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, CHART_BASE_Y - 1, CHART_W, 2);
+
+    // temperature line
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (i = 0; i < steps.length; i++) {
+        if (i === 0) {
+            ctx.moveTo(cx(i), ty(i));
+        } else {
+            ctx.lineTo(cx(i), ty(i));
+        }
     }
+    ctx.stroke();
+
+    // points, temperature labels, hour and rain labels
+    ctx.textAlign = "center";
+    for (i = 0; i < steps.length; i++) {
+        x = cx(i);
+        y = ty(i);
+
+        ctx.fillStyle = "#000000";
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2, false);
+        ctx.fill();
+
+        ctx.font = "28px sans-serif";
+        ctx.fillText(steps[i].main.temp.toFixed(0) + "°", x, y - 14);
+
+        ctx.font = "30px sans-serif";
+        ctx.fillText(new Date((steps[i].dt + timezone) * 1000).getUTCHours() + "", x, CHART_BASE_Y + 38);
+
+        ctx.fillStyle = "#555555";
+        ctx.font = "24px sans-serif";
+        ctx.fillText((rain(i) * 100).toFixed(0) + "%", x, CHART_BASE_Y + 76);
+    }
+}
+
+function draw_forecast(data) {
+    var steps = data.list.slice(0, FORECAST_STEPS);
+    draw_forecast_icons(steps);
+    draw_forecast_chart(steps, data.city.timezone);
 }
 
 function update() {
@@ -133,7 +141,12 @@ function update() {
         url: API_BASE + "forecast" + API_PARAMS
     }).done(function (data) {
         $("#forecast_status").text("");
-        draw_forecast(data);
+        try {
+            draw_forecast(data);
+        } catch (e) {
+            // No console on the Kindle: show the error on the page.
+            $("#forecast_status").text("Fehler: " + e.message);
+        }
     }).fail(function () {
         $("#forecast_status").text("Keine Daten");
     });
