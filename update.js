@@ -72,14 +72,24 @@ function draw_forecast_chart(steps, timezone) {
     clear_children(labels);
     var use_fill_text = typeof ctx.fillText === "function";
     var scale = canvas.offsetWidth / CHART_W || 1;
-    function label(text, lx, ly, size, color) {
+    function label(text, lx, ly, size, color, halo) {
         if (use_fill_text) {
-            ctx.fillStyle = color;
             ctx.font = size + "px sans-serif";
+            if (halo && typeof ctx.strokeText === "function") {
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 6;
+                ctx.strokeText(text, lx, ly);
+            }
+            ctx.fillStyle = color;
             ctx.fillText(text, lx, ly);
         } else {
             var div = document.createElement("div");
-            div.appendChild(document.createTextNode(text));
+            var span = document.createElement("span");
+            span.appendChild(document.createTextNode(text));
+            if (halo) {
+                span.style.backgroundColor = "#ffffff";  // readable over black rain bars
+            }
+            div.appendChild(span);
             div.style.left = Math.round((lx - slot / 2) * scale) + "px";
             div.style.top = Math.round((ly - size) * scale) + "px";
             div.style.width = Math.round(slot * scale) + "px";
@@ -108,7 +118,7 @@ function draw_forecast_chart(steps, timezone) {
     }
 
     // rain bars (first, so the temperature line stays on top)
-    ctx.fillStyle = "#bbbbbb";
+    ctx.fillStyle = "#000000";
     for (i = 0; i < steps.length; i++) {
         var bar_h = rain(i) * CHART_RAIN_H;
         if (bar_h > 0) {
@@ -120,18 +130,21 @@ function draw_forecast_chart(steps, timezone) {
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, CHART_BASE_Y - 1, CHART_W, 2);
 
-    // temperature line
-    ctx.strokeStyle = "#000000";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (i = 0; i < steps.length; i++) {
-        if (i === 0) {
-            ctx.moveTo(cx(i), ty(i));
-        } else {
-            ctx.lineTo(cx(i), ty(i));
+    // temperature line: white halo first so it stays visible over the black rain bars
+    var pass, widths = [12, 4], colors = ["#ffffff", "#000000"];
+    for (pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = colors[pass];
+        ctx.lineWidth = widths[pass];
+        ctx.beginPath();
+        for (i = 0; i < steps.length; i++) {
+            if (i === 0) {
+                ctx.moveTo(cx(i), ty(i));
+            } else {
+                ctx.lineTo(cx(i), ty(i));
+            }
         }
+        ctx.stroke();
     }
-    ctx.stroke();
 
     // points, temperature labels, hour and rain labels
     ctx.textAlign = "center";
@@ -139,14 +152,18 @@ function draw_forecast_chart(steps, timezone) {
         x = cx(i);
         y = ty(i);
 
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2, false);
+        ctx.fill();
         ctx.fillStyle = "#000000";
         ctx.beginPath();
         ctx.arc(x, y, 6, 0, Math.PI * 2, false);
         ctx.fill();
 
-        label(steps[i].main.temp.toFixed(0) + "°", x, y - 14, 28, "#000000");
+        label(steps[i].main.temp.toFixed(0) + "°", x, y - 14, 28, "#000000", true);
         label(new Date((steps[i].dt + timezone) * 1000).getUTCHours() + "", x, CHART_BASE_Y + 38, 30, "#000000");
-        label((rain(i) * 100).toFixed(0) + "%", x, CHART_BASE_Y + 76, 24, "#555555");
+        label((rain(i) * 100).toFixed(0) + "%", x, CHART_BASE_Y + 76, 24, "#000000");
     }
 }
 
